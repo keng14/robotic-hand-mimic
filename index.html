@@ -209,7 +209,7 @@ const TEXT = {
     howTitle: "ขยับมือ หุ่นยนต์ทำตาม", howLead: "ใช้แค่กล้องหน้า ทำตาม 3 ขั้นนี้", how1: "เปิดกล้อง", how1b: "กดอนุญาตเมื่อเบราว์เซอร์ถาม", how2: "ยกมือให้เห็นทั้งมือ", how2b: "ห่างกล้องราว 30–60 ซม. ในที่สว่าง",
     how3: "กำ แบ หรือเอียงมือ", how3b: "ลากที่ฉากเพื่อหมุนดูรอบๆ", howGame: "ดูท่าของหุ่นยนต์ แล้วทำตามค้างไว้ครู่หนึ่ง มี 8 รอบ รอบละ 10 วินาที ยิ่งเร็วยิ่งได้คะแนนมาก",
     privacy: "ความเป็นส่วนตัว", howPrivacy: "ภาพกล้องประมวลผลในเครื่องคุณเท่านั้น ไม่ได้ส่งออกไปไหน", go: "เริ่มใช้งาน",
-    sDemo: "โหมดเดโม", sOff: "ยังไม่เปิดกล้อง", sAsk: "กำลังขอใช้กล้อง…", sModel: "กำลังโหลดโมเดลมือ…", sWait: "รอเห็นมือ…", sOk: "จับมือได้แล้ว", sErr: "เกิดข้อผิดพลาด",
+    sDemo: "โหมดเดโม", sOff: "ยังไม่เปิดกล้อง", sAsk: "กำลังขอใช้กล้อง…", sModel: "กำลังโหลดโมเดลมือ…", sWait: "รอเห็นมือ…", sLost: "มือหลุดจากภาพ ยกกลับเข้ากล้อง", sOk: "จับมือได้แล้ว", sErr: "เกิดข้อผิดพลาด",
     eGL: "เบราว์เซอร์นี้เปิด WebGL ไม่ได้ ลองเปิด Hardware acceleration หรือใช้เบราว์เซอร์อื่น", eThree: "โหลด Three.js จาก CDN ไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วรีเฟรชหน้านี้",
     NotAllowedError: "ยังไม่ได้รับอนุญาตให้ใช้กล้อง กดไอคอนข้างช่องที่อยู่เว็บ เปิดสิทธิ์กล้อง แล้วกดเปิดกล้องอีกครั้ง",
     NotFoundError: "ไม่พบกล้องในอุปกรณ์นี้ ใช้โหมดเดโมแทนได้", NotReadableError: "เปิดกล้องไม่ได้ อาจมีแอปอื่นใช้กล้องอยู่ ปิดแอปนั้นแล้วลองใหม่",
@@ -229,7 +229,7 @@ const TEXT = {
     howTitle: "Move your hand, the robot follows", howLead: "All you need is a front camera and three steps.", how1: "Start the camera", how1b: "Allow access when the browser asks", how2: "Show your whole hand", how2b: "30–60 cm from the camera, in good light",
     how3: "Close, open or tilt it", how3b: "Drag the scene to look around", howGame: "Watch the robot's pose, then copy it and hold briefly. There are 8 rounds of 10 seconds, and faster answers score more.",
     privacy: "Privacy", howPrivacy: "Camera images are processed on your device only and never sent anywhere.", go: "Get started",
-    sDemo: "Demo Auto-Wave", sOff: "Camera off", sAsk: "Requesting camera…", sModel: "Loading hand model…", sWait: "Waiting for hand…", sOk: "Hand Tracked", sErr: "Error",
+    sDemo: "Demo Auto-Wave", sOff: "Camera off", sAsk: "Requesting camera…", sModel: "Loading hand model…", sWait: "Waiting for hand…", sLost: "Hand lost, bring it back in view", sOk: "Hand Tracked", sErr: "Error",
     eGL: "This browser can't start WebGL. Turn on hardware acceleration or try another browser.", eThree: "Couldn't load Three.js from the CDN. Check your connection and refresh.",
     NotAllowedError: "Camera access isn't allowed yet. Open the site settings next to the address bar, allow the camera, then press Start Camera again.",
     NotFoundError: "No camera found on this device. You can use Auto-Wave instead.", NotReadableError: "The camera is busy, perhaps in another app. Close it and try again.",
@@ -959,7 +959,7 @@ function frame(now) {
   detect(now);
   const live = now - lastSeen < 700;         // หลุดเฟรมสั้นๆ ให้ค้างท่าเดิม
   const target = game ? playGame(now, live) : live ? tracked : $("demo").checked ? demoPose(now / 1000) : REST;
-  if (landmarker) live ? setStatus("sOk", "ok") : setStatus("sWait", "wait");
+  if (landmarker) live ? setStatus("sOk", "ok") : setStatus(now - lastSeen < 10000 ? "sLost" : "sWait", "wait");
   else if (!stream && $("cam").getAttribute("aria-pressed") === "false") setStatus($("demo").checked ? "sDemo" : "sOff");
 
   side = target.side;
