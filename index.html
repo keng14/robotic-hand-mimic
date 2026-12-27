@@ -607,17 +607,25 @@ bake(hangArm);
 
 /* ───────── ของให้หยิบ: ลูกบอลกับกล่องบนแท่นวาง ───────── */
 const grabOn = () => $("grab").checked && $("hang").checked;
-const HOLD = new V3(0, .78, .42), ITEM_R = .23, STAND_TOP = .12, STAND_Z = .36;      // HOLD = จุดกลางของในอุ้งมือ (พิกัดมือ)
+// แบบทดสอบกับโหมดหยิบของ แขนตั้งขึ้นจากพื้นเหมือนมือผู้ใช้ ส่วนแขนเต็มเฉยๆ ห้อยจากเพดาน
+const upright = () => $("hang").checked && (grabOn() || !!game);
+const HOLD = new V3(0, .78, .41), ITEM_R = .23, STAND_TOP = 1.9, STAND_Z = .36, RAIL_Y = STAND_TOP - .42;      // HOLD = จุดกลางของในอุ้งมือ (พิกัดมือ)
+// ของเล็กต้องแนบฝ่ามือกว่าของใหญ่ ของแบนเลื่อนขึ้นหาโคนนิ้ว
+const holdOf = o => o ? new V3(0, HOLD.y, .18 + o.r) : HOLD;
 const stands = [0, 1, 2, 3].map(() => {
   const g = new THREE.Group();
   scene.add(g);
-  mesh(cyl(.055, .055, STAND_TOP - BASE, 24), mat.steel, g, 0, (STAND_TOP + BASE) / 2);
+  mesh(cyl(.03, .03, STAND_TOP - RAIL_Y, 20), mat.steel, g, 0, (STAND_TOP + RAIL_Y) / 2);
   mesh(cyl(.14, .06, .1, 40), mat.gloss, g, 0, STAND_TOP - .05);
   mesh(ring(.14, .008, 48), mat.led, g, 0, STAND_TOP);
-  mesh(cyl(.2, .24, .05, 48), mat.gloss, g, 0, BASE + .025);
   bake(g);
   return g;
 });
+// ราวรับแท่นวางอยู่หน้าฝ่ามือ เสาอยู่ริมตู้ จึงไม่บังแขน
+const rail = new THREE.Group();
+scene.add(rail);
+const railBar = mesh(new RoundedBoxGeometry(2, .06, .06, 3, .02), mat.gloss, rail, 0, RAIL_Y, STAND_Z);
+const railPosts = [-1, 1].map(() => mesh(cyl(.035, .045, RAIL_Y - BASE + .03, 24), mat.steel, rail, 0, (RAIL_Y + BASE + .03) / 2, STAND_Z));
 // half = ครึ่งความสูง, r = รัศมีที่นิ้วกำรอบ, layers = ชิ้นประกอบอื่นที่ไม่เรืองแสง
 function makeItem(geo, color, half, r, layers = []) {
   const g = new THREE.Group(), skin = new THREE.MeshPhysicalMaterial({ color, roughness: .38, clearcoat: .8, clearcoatRoughness: .2, emissive: color, emissiveIntensity: 0 });
@@ -638,39 +646,40 @@ function placeItem(o, stand, lift = 0) {
 function resetItems() {
   const spots = dual() ? [-1.43, -.77, .77, 1.43] : [-.55, 0, .55], on = grabOn();
   stands.forEach((g, i) => { g.visible = on && (job ? JOBS[job.kind].feed.includes(i) : i < spots.length); g.position.set(spots[i] ?? 0, 0, STAND_Z); });
+  const reach = dual() ? 2.05 : 1.2;
+  rail.visible = on; railBar.scale.x = reach; railPosts.forEach((p, i) => p.position.x = i ? reach : -reach);
   for (const o of [...TOYS, ...SORT, ...PARTS]) o.g.visible = false;
   for (const b of bins) b.g.visible = job?.kind === "sort";
   fixture.visible = job?.kind === "build"; ghost.visible = false;
   if (!job) { items = TOYS; items.forEach((o, i) => placeItem(o, dual() ? 2 - i : i * 2)); }
   else { if (job.kind === "build") showStack(); if (items[0]) placeItem(items[0], items[0].home); }
-  for (const a of arms) Object.assign(a, { held: null, near: null, armed: false, script: null, minY: -9 });
+  for (const a of arms) Object.assign(a, { held: null, near: null, armed: false, script: null, minY: -9, hold: HOLD.clone(), pull: new V3() });
 }
 
 /* ───────── แบบทดสอบงานควบคุมระยะไกล: คัดแยก (SORT + ช่องรับ) และประกอบ (PARTS + แท่นกลาง) ───────── */
 let job = null;            // { kind, time, wait, n, right, wrong, drops, done, before }
 const SORT = [makeItem(new RoundedBoxGeometry(.25, .25, .25, 5, .035), 0xffc83d, .125, .16, [[new RoundedBoxGeometry(.255, .04, .255, 3, .015), mat.dark]]),
   makeItem(new THREE.SphereGeometry(ITEM_R, 48, 32), 0xff7a2f, ITEM_R, ITEM_R, [[new THREE.TorusGeometry(ITEM_R, .012, 10, 72).rotateX(Math.PI / 2), mat.dark]])];
-const BIN_TOP = .1, BIN_X = .52, BIN_Z = .42;
+const BIN_TOP = STAND_TOP - .02, BIN_END = BIN_TOP - .56, BIN_X = .52, BIN_Z = .42;
 const bins = SORT.map((o, i) => {
   const g = new THREE.Group(), glowRing = new THREE.MeshBasicMaterial(), color = new THREE.Color(o.skin.color);
   g.position.set(i ? BIN_X : -BIN_X, 0, BIN_Z);
   scene.add(g);
-  mesh(lathe([[.2, BASE], [.17, BASE + .06], [.15, -.42], [.16, -.3], [.27, BIN_TOP], [.255, BIN_TOP + .005], [.14, -.3], [.13, -.42], [.001, -.43]], 64), mat.gloss, g);
+  mesh(lathe([[.15, BIN_END], [.15, BIN_TOP - .42], [.17, BIN_TOP - .3], [.27, BIN_TOP], [.255, BIN_TOP + .005], [.15, BIN_TOP - .3], [.13, BIN_TOP - .42], [.13, BIN_END]], 64), mat.gloss, g);
   mesh(ring(.265, .012, 64), glowRing, g, 0, BIN_TOP + .005).castShadow = false;
   // ป้ายหน้าช่อง: ของชิ้นย่อส่วน บอกว่าช่องนี้รับชิ้นไหน
-  mesh(new RoundedBoxGeometry(.24, .24, .03, 4, .03), mat.shell, g, 0, -.62, .17);
-  const badge = o.g.clone(); badge.visible = true; badge.scale.setScalar(.36); badge.position.set(0, -.62, .24);
+  mesh(new RoundedBoxGeometry(.24, .24, .03, 4, .03), mat.shell, g, 0, BIN_TOP - .42, .17);
+  const badge = o.g.clone(); badge.visible = true; badge.scale.setScalar(.36); badge.position.set(0, BIN_TOP - .42, .24);
   g.add(badge);
   return { g, glowRing, color, x: g.position.x, flash: 0 };
 });
-const FIX_TOP = -.15, FIT = .2;      // FIT = ระยะเยื้องที่ยังนับว่าวางตรง
+const FIX_TOP = STAND_TOP - .27, FIT = .2;      // FIT = ระยะเยื้องที่ยังนับว่าวางตรง
 const fixture = new THREE.Group();
 scene.add(fixture);
 fixture.position.z = STAND_Z;
-mesh(cyl(.07, .09, FIX_TOP - BASE, 32), mat.steel, fixture, 0, (FIX_TOP + BASE) / 2);
-mesh(cyl(.26, .12, .08, 56), mat.gloss, fixture, 0, FIX_TOP - .04);
-mesh(ring(.255, .009, 64), mat.led, fixture, 0, FIX_TOP);
-mesh(cyl(.24, .28, .05, 56), mat.gloss, fixture, 0, BASE + .025);
+mesh(cyl(.06, .06, FIX_TOP - RAIL_Y, 32), mat.steel, fixture, 0, (FIX_TOP + RAIL_Y) / 2);
+mesh(cyl(.225, .12, .08, 56), mat.gloss, fixture, 0, FIX_TOP - .04);
+mesh(ring(.225, .009, 64), mat.led, fixture, 0, FIX_TOP);
 bake(fixture);
 function gearShape(teeth, outer, inner) {
   const sh = new THREE.Shape();
@@ -722,7 +731,7 @@ function landJob(o, dt) {
   p.x += (o.goal.x - p.x) * k; p.z += ((job.kind === "sort" ? BIN_Z : STAND_Z) - p.z) * k;
   o.g.quaternion.slerp(FLAT, k);
   if (job.kind === "sort") {
-    if (p.y > -.3) return true;
+    if (p.y > BIN_TOP - .4) return true;
     const ok = bins[job.type] === o.goal;
     job[ok ? "right" : "wrong"]++; o.goal.flash = 1; o.goal.ok = ok;
     chime(ok);
@@ -803,8 +812,7 @@ function finishJob() {
   for (const a of arms) { a.held = null; a.near = null; }
   if (job.kind === "sort") for (const o of items) o.g.visible = false;
   items = [];
-  setText("gHint", "");
-}
+  }
 const curlOf = j => [0, 4, 8, 12].reduce((t, i) => t + j[i] + j[i + 1] + j[i + 2], 0) / 4;
 function letGo(arm) {
   if (!arm.held) return;
@@ -816,22 +824,26 @@ function updateGrip(arm, dt) {
   const curl = curlOf(arm.current.joints);
   if (!grabOn() || game) { letGo(arm); arm.near = null; return; }
   if (curl < 1.6) { letGo(arm); arm.armed = true; }
-  arm.grasp = HOLD.clone().applyMatrix4(arm.hand.matrixWorld);
+  arm.hold.lerp(holdOf(arm.held ?? arm.near), 1 - Math.exp(-dt * 12));
+  arm.grasp = arm.hold.clone().applyMatrix4(arm.hand.matrixWorld);
   const gap = o => o.g.position.clone().sub(arm.grasp);
-  arm.near = arm.held ? null : items.filter(o => !o.held).map(o => ({ o, d: gap(o) })).filter(({ d }) => Math.hypot(d.x, d.y) < .42 && Math.abs(d.z) < .45)
+  arm.near = arm.held ? null : items.filter(o => !o.held).map(o => ({ o, d: gap(o) })).filter(({ d }) => Math.hypot(d.x, d.y) < .34 && Math.abs(d.z) < .45)
     .sort((a, b) => a.d.length() - b.d.length())[0]?.o ?? null;
   if (curl > 2.2) {
     if (arm.near && arm.armed) { arm.held = arm.near; Object.assign(arm.held, { held: arm, snap: 0 }); arm.near = null; }
     arm.armed = false;
   }
-  // ขณะถือของ ยกข้อมือให้พ้นแท่นและของชิ้นอื่น
+  // เริ่มกำใกล้ของ: มือเลื่อนเข้าหาของเอง นิ้วจึงโอบตรงกลางชิ้นพอดี
+  const assist = arm.near ? gap(arm.near).setZ(0).add(arm.pull).multiplyScalar(clamp((curl - .5) / 1.2, 0, 1)) : new V3();
+  arm.pull.lerp(assist, 1 - Math.exp(-dt * (arm.near ? 16 : 5)));
+  // ขณะถือของ ยกให้พ้นแท่นและของชิ้นอื่น
   let floor = -9;
   if (arm.held) {
-    floor = 1.32;
-    for (const o of items) if (o !== arm.held && !o.held) floor = Math.max(floor, o.g.position.y + HOLD.y + Math.sqrt(Math.max(0, .62 ** 2 - (o.g.position.x - arm.grasp.x) ** 2)));
+    floor = STAND_TOP + .42;
+    for (const o of items) if (o !== arm.held && !o.held) floor = Math.max(floor, o.g.position.y + Math.sqrt(Math.max(0, .62 ** 2 - (o.g.position.x - arm.grasp.x) ** 2)));
   }
-  const wristY = arm.rig.position.y;
-  arm.minY = floor < 0 ? -9 : Math.max(arm.minY, Math.min(wristY, floor)) + (floor - Math.max(arm.minY, Math.min(wristY, floor))) * (1 - Math.exp(-dt * 9));
+  const from = Math.max(arm.minY, Math.min(arm.grasp.y, floor));
+  arm.minY = floor < 0 ? -9 : from + (floor - from) * (1 - Math.exp(-dt * 9));
 }
 const FLAT = new Quaternion();
 function updateItems(dt) {
@@ -842,8 +854,8 @@ function updateItems(dt) {
       const { hand, rig } = o.held;
       hand.updateWorldMatrix(true, false);
       o.snap = Math.min(1, o.snap + dt * 4);
-      p.lerp(HOLD.clone().applyMatrix4(hand.matrixWorld), o.snap);
-      o.g.quaternion.slerp(rig.quaternion.clone().multiply(hand.quaternion).multiply(HALF_Z), o.snap);      // ของตั้งตรงเมื่อมือตั้งตรง
+      p.lerp(o.held.hold.clone().setY(HOLD.y + (o.r - o.half) * .45).applyMatrix4(hand.matrixWorld), o.snap);
+      o.g.quaternion.slerp(rig.quaternion.clone().multiply(hand.quaternion), o.snap);
     } else if (o.stand >= 0) {                       // วางอยู่หรือกำลังกลับเข้าที่
       const s = 1 - Math.exp(-dt * 9);
       p.lerp(new V3(stands[o.stand].position.x, STAND_TOP + o.half, STAND_Z), s);
@@ -856,13 +868,14 @@ function updateItems(dt) {
       if (p.y < ground) {
         if (job && !o.fell) { o.fell = true; job.drops++; chime(false); }
         p.y = ground; o.fall = o.fall < -1 ? o.fall * -.4 : 0; }
-      if (p.y < ground + .02 && (o.rest += dt) > 1.2) o.stand = freeStand(o.home) ? o.home : stands.findIndex((_, i) => freeStand(i));
+      if (p.y < ground + .02 && (o.rest += dt) > .6) o.stand = freeStand(o.home) ? o.home : stands.findIndex((_, i) => freeStand(i));
     }
   }
 }
 
 // ความสูงจุดมอง, ความสูงและความกว้างฉากที่ต้องเห็น (แขนเดียว, สองแขน)
-const viewTarget = { stand: [0.46, 3.55, [2.5, 4]], hang: [1.42, 5.1, [3.3, 5.4]] };
+const viewTarget = { stand: [0.46, 3.55, [2.5, 4]], hang: [1.42, 5.1, [3.3, 5.4]], work: [1.8, 4.9, [3.1, 5.4]] };
+const viewKey = () => upright() ? "work" : $("hang").checked ? "hang" : "stand";
 function layout() {
   const full = $("hang").checked, two = dual(), wide = two ? 1.6 : 1;
   for (const a of arms) {
@@ -879,7 +892,7 @@ function layout() {
   wall.scale.set(wide, wide, wide); ground.scale.set(wide, 1, wide);
   controls.maxDistance = two ? 17 : 11.5;
   resetItems();
-  controls.target.y = viewTarget[full ? "hang" : "stand"][0];
+  controls.target.y = viewTarget[viewKey()][0];
   fitCamera();
 }
 
@@ -1140,17 +1153,26 @@ function avoidCollisions(joints, push = new V3(), ball = null) {
 /* ───────── แขน: ไหล่ยึดเพดาน, ศอกเป็นบานพับแกนเดียว, ปลายแขนบิดได้, ข้อมืองอได้จำกัด ─────────
    กล้องเห็นแค่มือ จึงหามุมศอกจากกฎโคไซน์เมื่อรู้ตำแหน่งไหล่กับข้อมือ */
 const FLIP = new Quaternion(1, 0, 0, 0), HAND_LEN = 2.05, WRIST_MAX = 1.15;
-// ปกติพลิกมือลงเห็นหลังมือ ส่วนโหมดหยิบของสะท้อนแนวตั้งแทน ฝ่ามือกับของที่ถือจึงหันมาทางผู้ดู (โมเดลมือต้องสลับข้าง ดู handSide)
-const HALF_Z = new Quaternion(0, 0, 1, 0);
-const toHanging = q => grabOn() ? new Quaternion(-q.x, q.y, -q.z, q.w).multiply(HALF_Z) : FLIP.clone().multiply(q);
-const handSide = arm => grabOn() ? -arm.side : arm.side;
-function solveArm(reach, quat, armSide, shiftX = 0, minY = -9) {
-  const S = new V3(.35 * armSide, SHOULDER_Y, -.1), Q = toHanging(quat);
-  const wrist = new V3(clamp(reach.x, -1, 1) * .62 - .1 * armSide, 1.4 + clamp(reach.y, -1, 1) * .45, grabOn() ? -.05 + clamp(reach.z, -1, 1) * .08 : clamp(reach.z, -1, 1) * .45);        // โหมดหยิบของให้มืออยู่หลังแท่นเสมอ
+const FLOOR_SHOULDER = -.7, WORK_TILT = .6, WORK_TURN = .8;
+const limit = (q, max) => new Quaternion().rotateTowards(q.w < 0 ? new Quaternion(-q.x, -q.y, -q.z, -q.w) : q, max);
+// แขนตั้ง: ให้ "อุ้งมือ" อยู่ตรงตำแหน่งมือผู้ใช้ แล้วค่อยหาข้อมือย้อนกลับ เอียงมือแล้วจุดหยิบจึงไม่เลื่อน
+function palmTarget(reach, quat, { minY = -9, hold = HOLD, pull } = {}) {
+  const swing = new Quaternion().setFromUnitVectors(UP, UP.clone().applyQuaternion(quat)), twist = swing.clone().invert().multiply(quat);
+  const Q = grabOn() ? limit(swing, WORK_TILT).multiply(limit(twist, WORK_TURN)) : quat.clone();      // ฝ่ามือต้องหันหาของเสมอ
+  const palm = new V3(clamp(reach.x, -1, 1) * WORK_X, 2.42 + clamp(reach.y, -1, 1) * .5, STAND_Z);
+  if (pull) palm.add(pull);
+  palm.y = Math.max(palm.y, minY);
+  return { Q, wrist: palm.sub(hold.clone().applyQuaternion(Q)) };
+}
+const WORK_X = .72;
+function solveArm(reach, quat, armSide, shiftX = 0, work, tries = 4) {
+  const standing = upright(), S = new V3((standing ? .15 : .35) * armSide, standing ? FLOOR_SHOULDER : SHOULDER_Y, -.1);
+  const { Q, wrist } = standing ? palmTarget(reach, quat, work) : { Q: FLIP.clone().multiply(quat),
+    wrist: new V3(clamp(reach.x, -1, 1) * .62 - .1 * armSide, 1.4 + clamp(reach.y, -1, 1) * .45, clamp(reach.z, -1, 1) * .45) };
   const tip = UP.clone().applyQuaternion(Q).multiplyScalar(HAND_LEN).add(wrist), out = Math.hypot(tip.x, tip.z);
   if (out > 1.65) { wrist.x -= tip.x * (1 - 1.65 / out); wrist.z -= tip.z * (1 - 1.65 / out); }       // ปลายนิ้วไม่ชนกระจก
   wrist.x += shiftX;
-  wrist.y = Math.max(wrist.y + Math.max(0, BASE + .12 - tip.y), minY);                                                            // และไม่ชนพื้น
+  wrist.y += Math.max(0, BASE + .12 - tip.y);          // และไม่ชนพื้น
   const line = wrist.clone().sub(S), d = clamp(line.length(), .9, UPPER_LEN + FORE_LEN - .02);
   line.normalize();
   wrist.copy(S).addScaledVector(line, d);
@@ -1165,6 +1187,9 @@ function solveArm(reach, quat, armSide, shiftX = 0, minY = -9) {
   // แยกการหมุนมือเป็น "บิด" (ปลายแขนหมุน) กับ "งอ" (ข้อมือ)
   const rel = fore.clone().invert().multiply(Q);
   const { twist, hand } = splitWrist(rel);
+  // ข้อมืองอสุดแล้วยังเอียงไม่ถึง: ยอมเอียงน้อยลง แต่ขยับแขนให้อุ้งมืออยู่ที่เดิม
+  const got = fore.clone().multiply(twist).multiply(hand);
+  if (standing && tries && got.angleTo(Q) > .01) return solveArm(reach, got, armSide, shiftX, work, tries - 1);
   return { S, E, wrist, up, fore, roll: fore.clone().multiply(twist), hand };
 }
 function splitWrist(rel) {
@@ -1177,7 +1202,7 @@ function splitWrist(rel) {
 function overCentre(arm, skeleton, q, x) {
   let over = -9;
   for (const b of skeleton) for (const p of [b.a, b.b]) {
-    const v = new V3(p.x * handSide(arm), p.y, p.z).applyQuaternion(q);
+    const v = new V3(p.x * arm.side, p.y, p.z).applyQuaternion(q);
     over = Math.max(over, b.r + .02 - (x + v.x) * arm.side);
   }
   return over;
@@ -1193,7 +1218,7 @@ function applyPose(arm) {
   t0.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(new V3().crossVectors(y, z), y, z));
   t1.rotation.x = j[19];
   t2.rotation.x = j[20];
-  hand.scale.x = handSide(arm);       // อีกข้าง = โมเดลเดียวกันกลับด้าน
+  hand.scale.x = side;       // อีกข้าง = โมเดลเดียวกันกลับด้าน
   const skeleton = dual() && [0, 1, 2, 3].flatMap(i => fingerBones(j, i)).concat(thumbBones(j));
   if (!$("hang").checked) {
     const q = current.quat.clone();
@@ -1208,13 +1233,13 @@ function applyPose(arm) {
     movePistons(arm);
     return;
   }
-  let pose = solveArm(current.reach, current.quat, side, 0, arm.minY);
+  let pose = solveArm(current.reach, current.quat, side, 0, arm);
   for (let n = 0, shift = 0; skeleton && n < 3; n++) {
     const over = overCentre(arm, skeleton, pose.roll.clone().multiply(pose.hand), x0 + pose.wrist.x);
     if (over <= 0) break;
-    pose = solveArm(current.reach, current.quat, side, (shift += over + .01) * side, arm.minY);
+    pose = solveArm(current.reach, current.quat, side, (shift += over + .01) * side, arm);
   }
-  arm.shoulder.position.copy(pose.S);
+  arm.shoulder.position.copy(pose.S); arm.shoulder.rotation.x = upright() ? Math.PI : 0;      // ฐานไหล่ยึดพื้นหรือเพดาน
   arm.elbow.position.copy(pose.E); arm.elbow.quaternion.copy(pose.fore);
   arm.upper.position.copy(pose.E); arm.upper.quaternion.copy(pose.up);
   rig.position.copy(pose.wrist); rig.quaternion.copy(pose.roll);
@@ -1302,7 +1327,7 @@ function demoPick(arm, now) {
 function pickPose(arm, from, to, at) {
   const n = Math.max(1, PICK.findIndex(k => k[0] > at)), [a, b] = [PICK[n - 1], PICK[n]], f = (at - a[0]) / (b[0] - a[0]);
   const [, x, y, curl] = a.map((v, i) => v + (b[i] - v) * f), world = from + (to - from) * x - arm.root.position.x;
-  return { joints: poseFromCurls([curl * .8, curl, curl, curl, curl], .6), quat: FLAT, side: 1, reach: new V3((world + .1 * arm.side) / .62, y, 0) };
+  return { joints: poseFromCurls([curl * .8, curl, curl, curl, curl], .6), quat: FLAT, side: 1, reach: new V3(world / WORK_X, y, 0) };
 }
 
 /* ───────── ปัดมือเปลี่ยนสีไฟ ───────── */
@@ -1477,6 +1502,7 @@ function startGame() {
   const order = Object.keys(POSES);
   for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
   game = { phase: "wait", since: 0, round: 0, score: 0, hits: 0, heldSince: 0, order };
+  if ($("hang").checked) { userMoved = false; layout(); }          // แขนพลิกมาตั้งขึ้น
   openGamePanel();
 }
 function openGamePanel() {
@@ -1484,7 +1510,7 @@ function openGamePanel() {
   if (!isWide.matches) $("settings").open = false;   // จอเล็กต้องเหลือที่ให้ฉาก
   if ($("cam").getAttribute("aria-pressed") !== "true") startCamera();
 }
-function endGame() { endJob(); game = null; $("game").hidden = true; }
+function endGame() { endJob(); const was = game; game = null; if (was && $("hang").checked) { userMoved = false; layout(); } $("game").hidden = true; }
 
 // คืนท่าที่หุ่นยนต์ต้องทำ หรือ null เมื่อให้ตามมือผู้เล่น (มีสองมือก็ใช้มือที่ตรงกว่า)
 function playGame(now, liveArms) {
@@ -1629,7 +1655,7 @@ function frameView(k) {
   camera.setViewOffset(w, h, (cover.right - cover.left) / 2, below / 2, w, h);
   if (userMoved) return;
   const f = 2 * Math.tan(camera.fov * Math.PI / 360) / h;
-  const [, tall, wide] = viewTarget[$("hang").checked ? "hang" : "stand"];
+  const [, tall, wide] = viewTarget[viewKey()];
   const dist = Math.max(tall / (f * freeH), wide[+dual()] / (f * freeW)) + .6;
   camera.position.set(-.22, .2, 1).normalize().multiplyScalar(dist).add(controls.target);
 }
@@ -1691,10 +1717,10 @@ function frame(now) {
     if (!dual()) arm.side = armChoice() || target.side;
     c.joints.forEach((v, i) => { c.joints[i] = spring(v, target.joints[i], c.speed, i, rate, dt, 18); travel += Math.abs(c.joints[i] - v); });
     updateGrip(arm, dt);
-    c.safe = avoidCollisions(c.joints, arm.push, arm.held && { c: HOLD, r: arm.held.r * arm.held.snap });
+    c.safe = avoidCollisions(c.joints, arm.push, arm.held && { c: arm.hold, r: arm.held.r * arm.held.snap });
     // ยิ่งใกล้ไหล่ยิ่งหนัก: ข้อมือช้ากว่านิ้ว แขนช้ากว่าข้อมือ
     springTurn(c.quat, target.quat, c.turn, rate * .85, dt);
-    c.reach.fromArray(c.reach.toArray().map((v, i) => spring(v, target.reach.getComponent(i), c.drift, i, rate * .65, dt, 4)));
+    c.reach.fromArray(c.reach.toArray().map((v, i) => spring(v, target.reach.getComponent(i), c.drift, i, rate * (grabOn() ? .9 : .65), dt, 4)));
     applyPose(arm);
   }
   updateItems(dt);
@@ -1766,9 +1792,9 @@ if (location.hash === "#selftest") {
   console.assert(who([H(.3, 1), H(.31, 1)], 0) === "0:0.3", "duplicate of one hand is ignored");
   // สองมือเอียงเข้าหากันสุด ต้องไม่ล้ำเส้นกลาง
   let cross = -9;
-  for (const full of [false, true]) for (const lean of [.3, .7, 1.05]) for (const turn of [-1.5, 0, 1.5, 3]) for (const curls of [[0, 0, 0, 0, 0], [1, 1, 1, 1, 1]]) for (const arm of arms) {
+  for (const full of [0, 1, 2]) for (const lean of [.3, .7, 1.05]) for (const turn of [-1.5, 0, 1.5, 3]) for (const curls of [[0, 0, 0, 0, 0], [1, 1, 1, 1, 1]]) for (const arm of arms) {
     const c = arm.current;
-    $("hang").checked = full; layout();
+    $("hang").checked = full > 0; $("grab").checked = full > 1; layout();
     c.safe = avoidCollisions(poseFromCurls(curls));
     c.quat.setFromEuler(new THREE.Euler(0, 0, lean * arm.side)).multiply(new Quaternion().setFromAxisAngle(UP, turn));
     c.reach.set(-arm.side, 0, 0);
@@ -1778,7 +1804,7 @@ if (location.hash === "#selftest") {
   }
   console.log("past centre line", cross.toFixed(3));
   console.assert(cross < .03, "the two hands never touch");
-  $("hang").checked = false; was.checked = true; forgetHands(); layout();
+  $("hang").checked = $("grab").checked = false; was.checked = true; forgetHands(); layout();
   // มอเตอร์: ถึงเป้าโดยไม่เลย ไม่กระตุก และเหมือนกันทุก FPS
   const drive = fps => { const v = [0], path = [0]; for (let i = 0; i < fps; i++) path.push(spring(path.at(-1), 1.5, v, 0, 13.6, 1 / fps, 18)); return path; };
   const smoothRun = drive(60), slowRun = drive(20);
@@ -1821,13 +1847,23 @@ if (location.hash === "#selftest") {
   const carry = (to, until = 7.4) => { const from = stands[items[0].home].position.x, o = items[0]; for (let at = 0; at < until && job && !job.done && items[0] === o; at += 1 / 60) step(pickPose(arm, from, to, at)); };
   const settle = () => { for (let i = 0; i < 400 && !job.done && !(items[0] && items[0].stand >= 0 && job.wait <= 0); i++) step(pickPose(arm, 0, 0, 0)); };
   startJob("sort"); settle();
+  // แขนตั้ง: อุ้งมือต้องอยู่ตรงตำแหน่งมือผู้ใช้แม้เอียงมือ ศอกอยู่ในตู้ และไหล่อยู่ต่ำกว่ามือ
+  let off = 0, far = 0, flipped = 0;
+  for (const sd of [1, -1]) for (const x of [-.8, 0, .8]) for (const y of [-.8, 0, .8]) for (const ax of [new V3(0, 0, 1), new V3(1, 0, 0), UP]) for (const an of [-.5, 0, .5]) {
+    const a = solveArm(new V3(x, y, 0), new Quaternion().setFromAxisAngle(ax, an), sd), q = a.roll.clone().multiply(a.hand);
+    const e = HOLD.clone().applyQuaternion(q).add(a.wrist).distanceTo(new V3(x * WORK_X, 2.42 + y * .5, STAND_Z));
+    off = Math.max(off, e * (y > 0 ? .2 : 1));          // ยกสูงสุดพร้อมหงายมือ แขนเหยียดสุดแล้ว ยอมคลาดได้เล็กน้อย
+    far = Math.max(far, Math.hypot(a.E.x, a.E.z)); flipped += a.S.y > a.wrist.y || UP.clone().applyQuaternion(q).y < .7;
+  }
+  console.log("palm error", off.toFixed(3), "elbow radius", far.toFixed(2), "upside down", flipped);
+  console.assert(off < .02 && far < 1.62 && !flipped, "upright arm puts the palm where the hand is");
   const wrongFirst = bins[1 - job.type].x; carry(wrongFirst); settle();
   console.assert(job.wrong === 1 && !job.right, "wrong bin is counted", JSON.stringify(job));
   while (!job.done) { carry(bins[job.type].x); settle(); }
   console.log("sort", job.right, job.wrong, job.drops, $("gPose").textContent, $("gHint").textContent);
   console.assert(job.right >= 6 && job.wrong === 1 && !job.drops && Math.abs(job.time - 60) < .1, "60 s of sorting, nothing dropped");
   startJob("build"); settle();
-  carry(.28 * (job.n % 2 ? 1 : -1)); settle();
+  carry(-.28); settle();
   console.assert(job.drops === 1 && job.n === 0, "a miss is one drop and the part comes back", JSON.stringify(job));
   // ถือของอยู่แล้วมือหลุดจากกล้อง: ต้องไม่ปล่อย และเวลาหยุด
   carry(0, 4); for (let i = 0; i < 50; i++) step(); const paused = job.time; for (let i = 0; i < 300; i++) step();
